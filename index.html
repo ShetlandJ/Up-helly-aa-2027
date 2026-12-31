@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Up Helly Aa 2027</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: sans-serif;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 20px 15px calc(170px + env(safe-area-inset-bottom));
+    }
+    h1 { margin: 0 0 20px; }
+    button {
+      padding: 12px 16px;
+      cursor: pointer;
+      border: none;
+      border-radius: 6px;
+      color: white;
+      font-size: 1rem;
+      touch-action: manipulation;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    button:disabled { opacity: 0.5; }
+    .track {
+      margin-bottom: 20px;
+      padding: 15px;
+      border: 2px solid #ddd;
+      border-radius: 8px;
+    }
+    .track.playing { border-color: #1e8449; background: #eefaf2; }
+    .track h2 { margin: 0 0 10px; font-size: 1.25rem; }
+    .progress-bar {
+      height: 12px;
+      background: #ddd;
+      border-radius: 6px;
+      overflow: hidden;
+      cursor: pointer;
+    }
+    .progress-fill { height: 100%; width: 0; background: #1e8449; }
+    .controls { margin-top: 12px; display: flex; gap: 8px; justify-content: space-between; align-items: center; }
+    .play-btn { background: #1e8449; font-size: 1.4rem; min-width: 105px; }
+    .fade-btn { background: #af601a; }
+    .reset-btn { background: #2471a3; }
+    .error { color: #a93226; margin: 10px 0 0; }
+    .banner {
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #fff3cd;
+      color: #665002;
+    }
+    .banner.ready { background: #d4edda; color: #155724; }
+    .banner[hidden] { display: none; }
+    .banner button { background: #555; }
+    .panic-bar {
+      position: fixed;
+      inset: auto 0 0;
+      padding: 12px 15px calc(12px + env(safe-area-inset-bottom));
+      background: #222;
+    }
+    .panic-inner { max-width: 770px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .panic-bar button { height: 120px; padding: 0; font-size: 1.6rem; font-weight: bold; touch-action: none; }
+    .panic-bar button:active { transform: scale(0.96); }
+    #stop { background: #c0392b; }
+    #gunshot { background: #f1c40f; color: #111; }
+  </style>
+</head>
+<body>
+  <h1>Up Helly Aa 2027</h1>
+
+  <div id="banner" class="banner" hidden>
+    <span id="banner-text"></span>
+    <button id="download">Download for offline</button>
+  </div>
+
+  <main id="tracks"></main>
+
+  <div class="panic-bar">
+    <div class="panic-inner">
+      <button id="stop">STOP</button>
+      <button id="gunshot">GUNSHOT</button>
+    </div>
+  </div>
+
+  <script src="songs.js"></script>
+  <script>
+    const CACHE_NAME = 'uha-2027-v1'; // keep in step with sw.js
+    const FADE_OUT = 2;        // seconds
+    const NEXT_STARTS_AT = 1.6; // seconds into the fade out
+    const FADE_IN = 1;         // seconds
+
+    // On iPhones, play even when the ring/silent switch is on silent.
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+
+    const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    function wakeAudio() {
+      if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    }
+    // Phones keep audio locked until the first tap, and can suspend it again after a call.
+    ['touchend', 'click', 'keydown'].forEach((e) => document.addEventListener(e, wakeAudio, true));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeAudio(); });
+
+    // ---- Songs ----
+
+    const tracks = SONGS.map((song, i) => {
+      const el = document.createElement('section');
+      el.className = 'track';
+      el.innerHTML = `
+        <h2></h2>
+        <div class="progress-bar"><div class="progress-fill"></div></div>
+        <div class="controls">
+          <button class="play-btn">Play</button>
+          <button class="fade-btn"></button>
+          <button class="reset-btn">Reset</button>
+        </div>
+        <p class="error" hidden>Couldn't play this song. Check the file name in songs.js.</p>`;
+      el.querySelector('h2').textContent = `${i + 1}. ${song.title}`;
+
+      const url = new URL('songs/' + encodeURIComponent(song.file), location.href).href;
+      const audio = new Audio(url);
+      audio.preload = 'auto';
+      const gain = ctx.createGain();
+      ctx.createMediaElementSource(audio).connect(gain).connect(ctx.destination);
+
+      const track = {
+        url, audio, gain, el, timers: [],
+        playBtn: el.querySelector('.play-btn'),
+        fadeBtn: el.querySelector('.fade-btn'),
+        fill: el.querySelector('.progress-fill'),
+        fadeLabel: i === SONGS.length - 1 ? 'Fade Out' : 'Fade to Next',
+      };
+      track.fadeBtn.textContent = track.fadeLabel;
+
+      const showState = () => {
+        el.classList.toggle('playing', !audio.paused);
+        track.playBtn.textContent = audio.paused ? 'Play' : 'Pause';
+      };
+      audio.addEventListener('play', showState);
+      audio.addEventListener('pause', showState);
+      audio.addEventListener('ended', () => stopTrack(track));
+      audio.addEventListener('error', () => { el.querySelector('.error').hidden = false; });
+      audio.addEventListener('timeupdate', () => showProgress(track));
+
+      track.playBtn.addEventListener('click', () => {
+        if (audio.paused) {
+          setVolume(track, 1);
+          play(track);
+        } else {
+          cancelFade(track);
+          audio.pause();
+        }
+      });
+      track.fadeBtn.addEventListener('click', () => fadeToNext(i));
+      el.querySelector('.reset-btn').addEventListener('click', () => stopTrack(track));
+      el.querySelector('.progress-bar').addEventListener('click', (e) => {
+        if (!audio.duration) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        audio.currentTime = (e.clientX - rect.left) / rect.width * audio.duration;
+      });
+
+      document.getElementById('tracks').append(el);
+      return track;
+    });
+    if (!tracks.length) document.getElementById('tracks').textContent = 'No songs added yet.';
+
+    function showProgress({ audio, fill }) {
+      fill.style.width = (audio.duration ? audio.currentTime / audio.duration * 100 : 0) + '%';
+    }
+
+    function setVolume({ gain }, volume) {
+      gain.gain.cancelScheduledValues(0);
+      gain.gain.setValueAtTime(volume, ctx.currentTime);
+    }
+
+    function play(track) {
+      track.audio.play().catch(() => {}); // stopping before it starts rejects; real failures fire 'error'
+    }
+
+    function cancelFade(track) {
+      track.timers.forEach(clearTimeout);
+      track.timers = [];
+      track.fadeBtn.textContent = track.fadeLabel;
+    }
+
+    function stopTrack(track) {
+      cancelFade(track);
+      setVolume(track, 0);
+      track.audio.pause();
+      if (track.audio.readyState) track.audio.currentTime = 0;
+      showProgress(track);
+    }
+
+    function fadeToNext(i) {
+      const track = tracks[i];
+      const next = tracks[i + 1];
+      if (track.audio.paused || track.timers.length) return;
+
+      if (next && next.audio.paused) {
+        // iPhones only allow playback started by a tap, so unlock the next song during this one.
+        play(next);
+        next.audio.pause();
+        track.timers.push(setTimeout(() => {
+          if (!next.audio.paused) return;
+          setVolume(next, 0);
+          next.gain.gain.linearRampToValueAtTime(1, ctx.currentTime + FADE_IN);
+          play(next);
+        }, NEXT_STARTS_AT * 1000));
+      }
+
+      track.fadeBtn.textContent = 'Fading...';
+      setVolume(track, 1);
+      track.gain.gain.linearRampToValueAtTime(0, ctx.currentTime + FADE_OUT);
+      track.timers.push(setTimeout(() => stopTrack(track), FADE_OUT * 1000));
+    }
+
+    // ---- Stop and gunshot ----
+
+    // Fire the moment the finger lands rather than when it lifts.
+    function onPress(button, action) {
+      let handled = false;
+      button.addEventListener('pointerdown', (e) => {
+        handled = e.button === 0 && ctx.state === 'running';
+        if (handled) action();
+      });
+      button.addEventListener('click', (e) => {
+        // detail is 0 for keyboard presses, which have no pointerdown
+        if (!handled || e.detail === 0) action();
+        handled = false;
+      });
+      button.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+
+    onPress(document.getElementById('stop'), () => tracks.forEach(stopTrack));
+
+    const gunshotBtn = document.getElementById('gunshot');
+    let gunshot = null;
+    async function loadGunshot() {
+      gunshotBtn.disabled = true;
+      try {
+        const response = await fetch('sounds/gunshot.wav');
+        if (!response.ok) throw new Error(response.status);
+        const data = await response.arrayBuffer();
+        gunshot = await new Promise((resolve, reject) => ctx.decodeAudioData(data, resolve, reject));
+        gunshotBtn.textContent = 'GUNSHOT';
+      } catch {
+        gunshotBtn.textContent = 'Gunshot: retry';
+      }
+      gunshotBtn.disabled = false;
+    }
+    loadGunshot();
+    onPress(gunshotBtn, () => {
+      if (!gunshot) return loadGunshot();
+      wakeAudio();
+      const shot = ctx.createBufferSource();
+      shot.buffer = gunshot;
+      shot.connect(ctx.destination);
+      shot.start();
+    });
+
+    // ---- Offline ----
+
+    const banner = document.getElementById('banner');
+    const downloadBtn = document.getElementById('download');
+    const APP_FILES = ['./', 'songs.js', 'sounds/gunshot.wav']; // keep in step with sw.js
+
+    function showBanner(text, ready, button) {
+      banner.hidden = false;
+      banner.classList.toggle('ready', ready);
+      document.getElementById('banner-text').textContent = text;
+      downloadBtn.hidden = !button;
+      downloadBtn.textContent = button || '';
+    }
+
+    async function checkOffline() {
+      const cache = await caches.open(CACHE_NAME);
+      const found = await Promise.all(tracks.map((t) => cache.match(t.url)));
+      const count = found.filter(Boolean).length;
+      const app = await Promise.all(APP_FILES.map((f) => cache.match(f)));
+      const registration = await navigator.serviceWorker.getRegistration();
+      const appReady = app.every(Boolean) && registration && registration.active;
+      if (count === tracks.length && appReady) {
+        showBanner('Songs and gunshot saved. Works offline.', true, navigator.onLine && 'Download again');
+      } else {
+        showBanner(`${count} of ${tracks.length} songs saved for offline`, false, navigator.onLine && 'Download for offline');
+      }
+    }
+
+    downloadBtn.addEventListener('click', async () => {
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+      try {
+        await navigator.serviceWorker.ready;
+        const cache = await caches.open(CACHE_NAME);
+        await cache.addAll(APP_FILES.map((f) => new Request(f, { cache: 'reload' })));
+        for (const [i, track] of tracks.entries()) {
+          showBanner(`Saving song ${i + 1} of ${tracks.length}...`, false);
+          await cache.add(new Request(track.url, { cache: 'reload' }));
+        }
+        await checkOffline();
+      } catch {
+        showBanner('Download failed. Check your connection and try again.', false, 'Try again');
+      }
+    });
+
+    if (tracks.length && 'serviceWorker' in navigator && 'caches' in window) {
+      checkOffline();
+      window.addEventListener('online', checkOffline);
+      window.addEventListener('offline', checkOffline);
+    }
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  </script>
+</body>
+</html>
