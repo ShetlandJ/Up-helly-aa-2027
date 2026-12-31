@@ -8,10 +8,14 @@
     * { box-sizing: border-box; }
     body {
       font-family: sans-serif;
-      max-width: 800px;
-      margin: 0 auto;
-      padding: 20px 15px calc(170px + env(safe-area-inset-bottom));
+      margin: 0;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
     }
+    .list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+    .list-inner { max-width: 800px; margin: 0 auto; padding: 20px 15px 0; }
     h1 { margin: 0 0 20px; }
     button {
       padding: 12px 16px;
@@ -61,19 +65,29 @@
     .banner[hidden] { display: none; }
     .banner button { background: #555; }
     .panic-bar {
-      position: fixed;
-      inset: auto 0 0;
+      flex: none;
       padding: 12px 15px calc(12px + env(safe-area-inset-bottom));
       background: #222;
     }
-    .panic-inner { max-width: 770px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-    .panic-bar button { height: 120px; padding: 0; font-size: 1.6rem; font-weight: bold; touch-action: none; }
+    .panic-inner { max-width: 770px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; }
+    .panic-bar button { height: clamp(80px, 20vh, 170px); padding: 0; font-size: 2.2rem; font-weight: bold; touch-action: none; }
     .panic-bar button:active { transform: scale(0.96); }
+    .panic-bar #next {
+      grid-column: 1 / -1;
+      height: 64px;
+      padding: 0 12px;
+      font-size: 1.2rem;
+      background: #1e8449;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     #stop { background: #c0392b; }
     #gunshot { background: #f1c40f; color: #111; }
   </style>
 </head>
 <body>
+  <div class="list"><div class="list-inner">
   <h1>Up Helly Aa 2027</h1>
 
   <div id="banner" class="banner" hidden>
@@ -82,11 +96,13 @@
   </div>
 
   <main id="tracks"></main>
+  </div></div>
 
   <div class="panic-bar">
     <div class="panic-inner">
       <button id="stop">STOP</button>
-      <button id="gunshot">GUNSHOT</button>
+      <button id="gunshot">GUN</button>
+      <button id="next">PLAY NEXT</button>
     </div>
   </div>
 
@@ -109,6 +125,14 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeAudio(); });
 
     // ---- Songs ----
+
+    let current = -1; // the song playing now, or the last one played
+    const nextIndex = () => (current + 1) % tracks.length; // back to the first after the last
+    function showNext() {
+      const button = document.getElementById('next');
+      button.disabled = !tracks.length;
+      if (tracks.length) button.textContent = `PLAY NEXT: ${nextIndex() + 1}. ${SONGS[nextIndex()].title}`;
+    }
 
     const tracks = SONGS.map((song, i) => {
       const el = document.createElement('section');
@@ -143,7 +167,12 @@
         el.classList.toggle('playing', !audio.paused);
         track.playBtn.textContent = audio.paused ? 'Play' : 'Pause';
       };
-      audio.addEventListener('play', showState);
+      audio.addEventListener('play', () => {
+        showState();
+        if (audio.paused) return; // only being unlocked by a fade
+        current = i;
+        showNext();
+      });
       audio.addEventListener('pause', showState);
       audio.addEventListener('ended', () => stopTrack(track));
       audio.addEventListener('error', () => { el.querySelector('.error').hidden = false; });
@@ -170,6 +199,7 @@
       return track;
     });
     if (!tracks.length) document.getElementById('tracks').textContent = 'No songs added yet.';
+    showNext();
 
     function showProgress({ audio, fill }) {
       fill.style.width = (audio.duration ? audio.currentTime / audio.duration * 100 : 0) + '%';
@@ -240,6 +270,14 @@
 
     onPress(document.getElementById('stop'), () => tracks.forEach(stopTrack));
 
+    // Uses click, not onPress: iPhones only let a completed tap start a song.
+    document.getElementById('next').addEventListener('click', () => {
+      const next = tracks[nextIndex()];
+      tracks.forEach(stopTrack);
+      setVolume(next, 1);
+      play(next);
+    });
+
     const gunshotBtn = document.getElementById('gunshot');
     let gunshot = null;
     async function loadGunshot() {
@@ -249,9 +287,9 @@
         if (!response.ok) throw new Error(response.status);
         const data = await response.arrayBuffer();
         gunshot = await new Promise((resolve, reject) => ctx.decodeAudioData(data, resolve, reject));
-        gunshotBtn.textContent = 'GUNSHOT';
+        gunshotBtn.textContent = 'GUN';
       } catch {
-        gunshotBtn.textContent = 'Gunshot: retry';
+        gunshotBtn.textContent = 'GUN: retry';
       }
       gunshotBtn.disabled = false;
     }
