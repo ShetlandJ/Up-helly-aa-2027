@@ -76,16 +76,15 @@
     .panic-inner { max-width: 770px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; }
     .panic-bar button { height: clamp(80px, 20vh, 170px); padding: 0; font-size: clamp(1.1rem, 5.4vw, 2.2rem); font-weight: bold; touch-action: none; }
     .panic-bar button:active { transform: scale(0.96); }
+    .panic-bar #next, .panic-bar #shootout { height: 64px; }
     .panic-bar #next {
-      grid-column: 1 / -1;
-      height: 64px;
-      padding: 0 12px;
-      font-size: 1.2rem;
+      grid-column: span 2;
+      padding: 0 10px;
+      font-size: 1.05rem;
       background: #1e8449;
       overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
+    .panic-bar #shootout { font-size: clamp(0.95rem, 4.4vw, 1.6rem); background: #6e2c00; }
     #stop { background: #c0392b; }
     #gunshot { background: #f1c40f; color: #111; }
     #scratch { background: #2471a3; }
@@ -111,6 +110,7 @@
       <button id="stop">STOP</button>
       <button id="gunshot">GUN</button>
       <button id="scratch">SCRATCH</button>
+      <button id="shootout">SHOOTOUT</button>
       <button id="next">PLAY NEXT</button>
     </div>
   </div>
@@ -271,7 +271,7 @@
       }, FADE_OUT * 1000));
     }
 
-    // ---- Stop, gunshot and scratch ----
+    // ---- Stop and sound effects ----
 
     // Fire the moment the finger lands rather than when it lifts.
     function onPress(button, action) {
@@ -288,7 +288,25 @@
       button.addEventListener('contextmenu', (e) => e.preventDefault());
     }
 
-    onPress(document.getElementById('stop'), () => tracks.forEach(stopTrack));
+    // Plays over the music, like the gun. Pressing again while it runs does nothing, in case of a double tap.
+    let shootout = null;
+    function startShootout(buffer) {
+      if (shootout) return;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.onended = () => { if (shootout === source) shootout = null; };
+      source.start();
+      shootout = source;
+    }
+
+    function stopEverything() {
+      tracks.forEach(stopTrack);
+      if (shootout) shootout.stop();
+      shootout = null;
+    }
+
+    onPress(document.getElementById('stop'), stopEverything);
 
     // Uses click, not onPress: iPhones only let a completed tap start a song.
     document.getElementById('next').addEventListener('click', () => {
@@ -300,7 +318,7 @@
 
     // Everything back to the start, with PLAY NEXT on the first song again.
     document.getElementById('reset-all').addEventListener('click', () => {
-      tracks.forEach(stopTrack);
+      stopEverything();
       current = -1;
       showNext();
     });
@@ -373,13 +391,14 @@
       });
     }
     soundButton('gunshot', 'sounds/gunshots.wav', fireVolley);
+    soundButton('shootout', 'sounds/shootout.wav', startShootout);
     soundButton('scratch', 'sounds/needle-scratch.wav', scratch);
 
     // ---- Offline ----
 
     const banner = document.getElementById('banner');
     const downloadBtn = document.getElementById('download');
-    const APP_FILES = ['./', 'songs.js', 'sounds/gunshots.wav', 'sounds/needle-scratch.wav']; // keep in step with sw.js
+    const APP_FILES = ['./', 'songs.js', 'sounds/gunshots.wav', 'sounds/needle-scratch.wav', 'sounds/shootout.wav']; // keep in step with sw.js
 
     function showBanner(text, ready, button) {
       banner.hidden = false;
