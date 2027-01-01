@@ -73,21 +73,20 @@
       padding: 12px 15px calc(12px + env(safe-area-inset-bottom));
       background: #222;
     }
-    .panic-inner { max-width: 770px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; }
-    .panic-bar button { height: clamp(80px, 20vh, 170px); padding: 0; font-size: clamp(1.1rem, 5.4vw, 2.2rem); font-weight: bold; touch-action: none; }
+    .panic-inner { max-width: 770px; margin: 0 auto; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px 12px; }
+    .panic-bar button { height: clamp(80px, 20vh, 170px); grid-column: span 3; padding: 0; font-size: 2.2rem; font-weight: bold; touch-action: none; }
     .panic-bar button:active { transform: scale(0.96); }
     .panic-bar #next, .panic-bar #shootout { height: 64px; }
     .panic-bar #next {
-      grid-column: span 2;
+      grid-column: span 4;
       padding: 0 10px;
       font-size: 1.05rem;
       background: #1e8449;
       overflow: hidden;
     }
-    .panic-bar #shootout { font-size: clamp(0.95rem, 4.4vw, 1.6rem); background: #6e2c00; }
+    .panic-bar #shootout { grid-column: span 2; font-size: clamp(0.95rem, 4.4vw, 1.6rem); background: #6e2c00; }
     #stop { background: #c0392b; }
     #gunshot { background: #f1c40f; color: #111; }
-    #scratch { background: #2471a3; }
   </style>
 </head>
 <body>
@@ -108,7 +107,6 @@
   <div class="panic-bar">
     <div class="panic-inner">
       <button id="stop">STOP</button>
-      <button id="scratch">SCRATCH</button>
       <button id="gunshot">GUN</button>
       <button id="shootout">SHOOTOUT</button>
       <button id="next">PLAY NEXT</button>
@@ -288,22 +286,31 @@
       button.addEventListener('contextmenu', (e) => e.preventDefault());
     }
 
-    // Plays over the music, like the gun. Pressing again while it runs does nothing, in case of a double tap.
-    let shootout = null;
-    function startShootout(buffer) {
-      if (shootout) return;
+    // Gun and shootout sounds that are playing or about to, so STOP can cut them.
+    const effects = new Set();
+    function playEffect(source, ...startArgs) {
+      effects.add(source);
+      source.onended = () => effects.delete(source);
+      source.start(...startArgs);
+    }
+    function playBuffer(buffer) {
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(ctx.destination);
-      source.onended = () => { if (shootout === source) shootout = null; };
-      source.start();
-      shootout = source;
+      playEffect(source);
+      return source;
+    }
+
+    // Plays over the music. Pressing again while it runs does nothing, in case of a double tap.
+    let shootout = null;
+    function startShootout(buffer) {
+      if (!effects.has(shootout)) shootout = playBuffer(buffer);
     }
 
     function stopEverything() {
       tracks.forEach(stopTrack);
-      if (shootout) shootout.stop();
-      shootout = null;
+      effects.forEach((source) => source.stop());
+      effects.clear();
     }
 
     onPress(document.getElementById('stop'), stopEverything);
@@ -342,9 +349,8 @@
     gunOut.curve = Float32Array.from({ length: 2049 }, (_, i) => 0.95 * Math.tanh(1.2 * (i / 1024 - 1)) / Math.tanh(1.2));
     gunOut.connect(ctx.destination);
 
-    function fireVolley(gunshots) {
+    function fireVolley(gunshots, when) {
       const gaps = shuffle(SHOT_GAPS);
-      let when = ctx.currentTime;
       shuffle([0, 1, 2, 3, 4, 5]).forEach((n, i) => {
         if (i) when += gaps[i - 1] * vary(0.15);
         const shot = ctx.createBufferSource();
@@ -353,30 +359,33 @@
         shot.playbackRate.value = vary(0.05);
         level.gain.value = 0.9 * vary(0.1);
         shot.connect(level).connect(gunOut);
-        shot.start(when, n * SHOT_LENGTH, SHOT_LENGTH);
+        playEffect(shot, when, n * SHOT_LENGTH, SHOT_LENGTH);
       });
     }
 
-    // The record scratch cuts the music.
-    function scratch(buffer) {
+    // GUN: a record scratch cuts the music, then a short silence, then the volley.
+    const GUN_DELAY = 1.1; // seconds from the press to the first shot; the scratch itself lasts about 0.7
+    let scratch = null;
+    function scratchThenGun(scratchSound, gunshots) {
+      if (effects.has(scratch)) return; // a double tap
       tracks.forEach(stopTrack);
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      source.connect(ctx.destination);
-      source.start();
+      scratch = playBuffer(scratchSound);
+      fireVolley(gunshots, ctx.currentTime + GUN_DELAY);
     }
 
-    function soundButton(id, file, fire) {
+    function soundButton(id, files, fire) {
       const button = document.getElementById(id);
       const label = button.textContent;
-      let sound = null;
+      let sounds = null;
       async function load() {
         button.disabled = true;
         try {
-          const response = await fetch(file);
-          if (!response.ok) throw new Error(response.status);
-          const data = await response.arrayBuffer();
-          sound = await new Promise((resolve, reject) => ctx.decodeAudioData(data, resolve, reject));
+          sounds = await Promise.all(files.map(async (file) => {
+            const response = await fetch(file);
+            if (!response.ok) throw new Error(response.status);
+            const data = await response.arrayBuffer();
+            return new Promise((resolve, reject) => ctx.decodeAudioData(data, resolve, reject));
+          }));
           button.textContent = label;
         } catch {
           button.textContent = label + ': retry';
@@ -385,14 +394,13 @@
       }
       load();
       onPress(button, () => {
-        if (!sound) return load();
+        if (!sounds) return load();
         wakeAudio();
-        fire(sound);
+        fire(...sounds);
       });
     }
-    soundButton('gunshot', 'sounds/gunshots.wav', fireVolley);
-    soundButton('shootout', 'sounds/shootout-2.wav', startShootout);
-    soundButton('scratch', 'sounds/needle-scratch.wav', scratch);
+    soundButton('gunshot', ['sounds/needle-scratch.wav', 'sounds/gunshots.wav'], scratchThenGun);
+    soundButton('shootout', ['sounds/shootout-2.wav'], startShootout);
 
     // ---- Offline ----
 
