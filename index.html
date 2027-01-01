@@ -73,8 +73,8 @@
       padding: 12px 15px calc(12px + env(safe-area-inset-bottom));
       background: #222;
     }
-    .panic-inner { max-width: 770px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; }
-    .panic-bar button { height: clamp(80px, 20vh, 170px); padding: 0; font-size: 2.2rem; font-weight: bold; touch-action: none; }
+    .panic-inner { max-width: 770px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; }
+    .panic-bar button { height: clamp(80px, 20vh, 170px); padding: 0; font-size: clamp(1.1rem, 5.4vw, 2.2rem); font-weight: bold; touch-action: none; }
     .panic-bar button:active { transform: scale(0.96); }
     .panic-bar #next {
       grid-column: 1 / -1;
@@ -88,6 +88,7 @@
     }
     #stop { background: #c0392b; }
     #gunshot { background: #f1c40f; color: #111; }
+    #scratch { background: #2471a3; }
   </style>
 </head>
 <body>
@@ -109,6 +110,7 @@
     <div class="panic-inner">
       <button id="stop">STOP</button>
       <button id="gunshot">GUN</button>
+      <button id="scratch">SCRATCH</button>
       <button id="next">PLAY NEXT</button>
     </div>
   </div>
@@ -181,7 +183,16 @@
       });
       audio.addEventListener('pause', showState);
       audio.addEventListener('ended', () => stopTrack(track));
-      audio.addEventListener('error', () => { el.querySelector('.error').hidden = false; });
+      // A song that fails to load stays dead until it is loaded again, so retry a few times.
+      let retries = 0;
+      audio.addEventListener('error', () => {
+        if (retries++ < 3) setTimeout(() => { if (audio.error) audio.load(); }, 1000);
+        else el.querySelector('.error').hidden = false;
+      });
+      audio.addEventListener('loadedmetadata', () => {
+        retries = 0;
+        el.querySelector('.error').hidden = true;
+      });
       audio.addEventListener('timeupdate', () => showProgress(track));
 
       track.playBtn.addEventListener('click', () => {
@@ -219,6 +230,7 @@
     // Only one song at a time: starting one stops any other, including one that is fading out.
     function play(track) {
       tracks.forEach((t) => { if (t !== track) stopTrack(t); });
+      if (track.audio.error) track.audio.load();
       track.audio.play().catch(() => {}); // stopping before it starts rejects; real failures fire 'error'
     }
 
@@ -259,7 +271,7 @@
       }, FADE_OUT * 1000));
     }
 
-    // ---- Stop and gunshot ----
+    // ---- Stop, gunshot and scratch ----
 
     // Fire the moment the finger lands rather than when it lifts.
     function onPress(button, action) {
@@ -312,14 +324,14 @@
     gunOut.curve = Float32Array.from({ length: 2049 }, (_, i) => 0.95 * Math.tanh(1.2 * (i / 1024 - 1)) / Math.tanh(1.2));
     gunOut.connect(ctx.destination);
 
-    function fireVolley() {
+    function fireVolley(gunshots) {
       const gaps = shuffle(SHOT_GAPS);
       let when = ctx.currentTime;
       shuffle([0, 1, 2, 3, 4, 5]).forEach((n, i) => {
         if (i) when += gaps[i - 1] * vary(0.15);
         const shot = ctx.createBufferSource();
         const level = ctx.createGain();
-        shot.buffer = gunshot;
+        shot.buffer = gunshots;
         shot.playbackRate.value = vary(0.05);
         level.gain.value = 0.9 * vary(0.1);
         shot.connect(level).connect(gunOut);
@@ -327,33 +339,47 @@
       });
     }
 
-    const gunshotBtn = document.getElementById('gunshot');
-    let gunshot = null;
-    async function loadGunshot() {
-      gunshotBtn.disabled = true;
-      try {
-        const response = await fetch('sounds/gunshots.wav');
-        if (!response.ok) throw new Error(response.status);
-        const data = await response.arrayBuffer();
-        gunshot = await new Promise((resolve, reject) => ctx.decodeAudioData(data, resolve, reject));
-        gunshotBtn.textContent = 'GUN';
-      } catch {
-        gunshotBtn.textContent = 'GUN: retry';
-      }
-      gunshotBtn.disabled = false;
+    // The record scratch cuts the music.
+    function scratch(buffer) {
+      tracks.forEach(stopTrack);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start();
     }
-    loadGunshot();
-    onPress(gunshotBtn, () => {
-      if (!gunshot) return loadGunshot();
-      wakeAudio();
-      fireVolley();
-    });
+
+    function soundButton(id, file, fire) {
+      const button = document.getElementById(id);
+      const label = button.textContent;
+      let sound = null;
+      async function load() {
+        button.disabled = true;
+        try {
+          const response = await fetch(file);
+          if (!response.ok) throw new Error(response.status);
+          const data = await response.arrayBuffer();
+          sound = await new Promise((resolve, reject) => ctx.decodeAudioData(data, resolve, reject));
+          button.textContent = label;
+        } catch {
+          button.textContent = label + ': retry';
+        }
+        button.disabled = false;
+      }
+      load();
+      onPress(button, () => {
+        if (!sound) return load();
+        wakeAudio();
+        fire(sound);
+      });
+    }
+    soundButton('gunshot', 'sounds/gunshots.wav', fireVolley);
+    soundButton('scratch', 'sounds/scratch.wav', scratch);
 
     // ---- Offline ----
 
     const banner = document.getElementById('banner');
     const downloadBtn = document.getElementById('download');
-    const APP_FILES = ['./', 'songs.js', 'sounds/gunshots.wav']; // keep in step with sw.js
+    const APP_FILES = ['./', 'songs.js', 'sounds/gunshots.wav', 'sounds/scratch.wav']; // keep in step with sw.js
 
     function showBanner(text, ready, button) {
       banner.hidden = false;

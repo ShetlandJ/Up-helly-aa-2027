@@ -1,7 +1,7 @@
 // Last year's player shares this site's cache storage, so only ever touch our own caches.
 const CACHE_PREFIX = 'uha-2027-';
 const CACHE_NAME = CACHE_PREFIX + 'v1';
-const APP_FILES = ['./', 'songs.js', 'sounds/gunshots.wav'];
+const APP_FILES = ['./', 'songs.js', 'sounds/gunshots.wav', 'sounds/scratch.wav'];
 const NETWORK_TIMEOUT_MS = 3000;
 
 self.addEventListener('install', (event) => {
