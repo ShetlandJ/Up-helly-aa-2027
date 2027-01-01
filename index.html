@@ -419,12 +419,16 @@
       }
     });
 
-    if (tracks.length && 'serviceWorker' in navigator && 'caches' in window) {
+    // No saved copies when testing locally, so the page always shows the latest files.
+    const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
+    if (isLocal) {
+      showBanner('Local test copy. Offline mode is off.', false);
+    } else if (tracks.length && 'serviceWorker' in navigator && 'caches' in window) {
       checkOffline();
       window.addEventListener('online', checkOffline);
       window.addEventListener('offline', checkOffline);
     }
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+    if (!isLocal && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   </script>
 </body>
 </html>
