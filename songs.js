@@ -5,7 +5,7 @@ const SONGS = [
   { title: 'AUSTIN POWERS', file: '2 - austin powers (cut).mp3' },
   { title: 'FLEA', file: '3 - flea.mp3' },
   { title: 'TOMMY', file: '4 - tommy (louder).mp3' },
-  { title: 'ARMITAGE', file: '5 - armitage.mp3' },
+  { title: 'ARMITAGE', file: '5 - armitage (cut).mp3' },
   { title: 'JARL', file: '6 - jarl.mp3' },
   // Three options for the same slot, until the gang picks one.
   { title: 'OPTION A: N64 BOND THEME', file: '7a - n64 bond theme.mp3' },
