@@ -60,7 +60,8 @@ async function song(request) {
 async function appFile(event) {
   const cache = await caches.open(CACHE_NAME);
   const cached = await cache.match(event.request, { ignoreSearch: true });
-  const network = fetch(event.request).then(async (response) => {
+  // no-cache: check with the server, or the browser can hand back an old copy for a while.
+  const network = fetch(event.request, { cache: 'no-cache' }).then(async (response) => {
     if (response.status === 200) await cache.put(event.request, response.clone());
     return response;
   });
