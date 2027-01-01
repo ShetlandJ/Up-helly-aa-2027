@@ -293,12 +293,46 @@
       showNext();
     });
 
+    // Six shooters. gunshots.wav holds six different shots, one every SHOT_LENGTH seconds.
+    // Each press shuffles the shots and the gaps between them, so no two volleys sound the same.
+    const SHOT_LENGTH = 1.2;
+    const SHOT_GAPS = [0.085, 0.12, 0.07, 0.125, 0.145]; // seconds
+    const vary = (amount) => 1 + (Math.random() * 2 - 1) * amount;
+    function shuffle(list) {
+      const a = [...list];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    // Rounds off the peaks where shots overlap, so they don't crackle.
+    const gunOut = ctx.createWaveShaper();
+    gunOut.curve = Float32Array.from({ length: 2049 }, (_, i) => 0.95 * Math.tanh(1.2 * (i / 1024 - 1)) / Math.tanh(1.2));
+    gunOut.connect(ctx.destination);
+
+    function fireVolley() {
+      const gaps = shuffle(SHOT_GAPS);
+      let when = ctx.currentTime;
+      shuffle([0, 1, 2, 3, 4, 5]).forEach((n, i) => {
+        if (i) when += gaps[i - 1] * vary(0.15);
+        const shot = ctx.createBufferSource();
+        const level = ctx.createGain();
+        shot.buffer = gunshot;
+        shot.playbackRate.value = vary(0.05);
+        level.gain.value = 0.9 * vary(0.1);
+        shot.connect(level).connect(gunOut);
+        shot.start(when, n * SHOT_LENGTH, SHOT_LENGTH);
+      });
+    }
+
     const gunshotBtn = document.getElementById('gunshot');
     let gunshot = null;
     async function loadGunshot() {
       gunshotBtn.disabled = true;
       try {
-        const response = await fetch('sounds/gunshot.wav');
+        const response = await fetch('sounds/gunshots.wav');
         if (!response.ok) throw new Error(response.status);
         const data = await response.arrayBuffer();
         gunshot = await new Promise((resolve, reject) => ctx.decodeAudioData(data, resolve, reject));
@@ -312,17 +346,14 @@
     onPress(gunshotBtn, () => {
       if (!gunshot) return loadGunshot();
       wakeAudio();
-      const shot = ctx.createBufferSource();
-      shot.buffer = gunshot;
-      shot.connect(ctx.destination);
-      shot.start();
+      fireVolley();
     });
 
     // ---- Offline ----
 
     const banner = document.getElementById('banner');
     const downloadBtn = document.getElementById('download');
-    const APP_FILES = ['./', 'songs.js', 'sounds/gunshot.wav']; // keep in step with sw.js
+    const APP_FILES = ['./', 'songs.js', 'sounds/gunshots.wav']; // keep in step with sw.js
 
     function showBanner(text, ready, button) {
       banner.hidden = false;
