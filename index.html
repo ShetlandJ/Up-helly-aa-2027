@@ -391,14 +391,14 @@
       });
     }
     soundButton('gunshot', 'sounds/gunshots.wav', fireVolley);
-    soundButton('shootout', 'sounds/shootout.wav', startShootout);
+    soundButton('shootout', 'sounds/shootout-2.wav', startShootout);
     soundButton('scratch', 'sounds/needle-scratch.wav', scratch);
 
     // ---- Offline ----
 
     const banner = document.getElementById('banner');
     const downloadBtn = document.getElementById('download');
-    const APP_FILES = ['./', 'songs.js', 'sounds/gunshots.wav', 'sounds/needle-scratch.wav', 'sounds/shootout.wav']; // keep in step with sw.js
+    const APP_FILES = ['./', 'songs.js', 'sounds/gunshots.wav', 'sounds/needle-scratch.wav', 'sounds/shootout-2.wav']; // keep in step with sw.js
 
     function showBanner(text, ready, button) {
       banner.hidden = false;
