@@ -1,8 +1,14 @@
 // This year's songs, in running order. Put each MP3 in the songs/ folder, then add a line:
 //   { title: 'Name shown on screen', file: 'exact file name.mp3' },
 const SONGS = [
-  // Placeholder tunes for trying the buttons. Replace with the real songs.
-  { title: 'TEST TUNE 1', file: 'test 1.mp3' },
-  { title: 'TEST TUNE 2', file: 'test 2.mp3' },
-  { title: 'TEST TUNE 3', file: 'test 3.mp3' },
+  { title: 'BATMAN ENTERS', file: '1 - batman enters.mp3' },
+  { title: 'AUSTIN POWERS', file: '2 - austin powers.mp3' },
+  { title: 'FLEA', file: '3 - flea.mp3' },
+  { title: 'TOMMY', file: '4 - tommy.mp3' },
+  { title: 'ARMITAGE', file: '5 - armitage.mp3' },
+  { title: 'JARL', file: '6 - jarl.mp3' },
+  // Three options for the same slot, until the gang picks one.
+  { title: 'OPTION A: N64 BOND THEME', file: '7a - n64 bond theme.mp3' },
+  { title: 'OPTION B: GOLDFINGER THEME', file: '7b - goldfinger theme.mp3' },
+  { title: 'OPTION C: BOND ALT', file: '7c - bond alt.mp3' },
 ];
