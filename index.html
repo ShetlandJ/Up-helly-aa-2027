@@ -178,6 +178,7 @@
         if (audio.paused) return; // only being unlocked by a fade
         current = i;
         showNext();
+        showTrack(el);
       });
       audio.addEventListener('pause', showState);
       audio.addEventListener('ended', () => stopTrack(track));
@@ -215,6 +216,13 @@
     });
     if (!tracks.length) document.getElementById('tracks').textContent = 'No songs added yet.';
     showNext();
+
+    // Scroll to a song as it starts, unless all of it is already on screen.
+    function showTrack(el) {
+      const list = document.querySelector('.list').getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      if (box.top < list.top || box.bottom > list.bottom) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
 
     function showProgress({ audio, fill }) {
       fill.style.width = (audio.duration ? audio.currentTime / audio.duration * 100 : 0) + '%';
