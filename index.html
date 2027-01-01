@@ -351,7 +351,7 @@
 
     function fireVolley(gunshots, when) {
       const gaps = shuffle(SHOT_GAPS);
-      shuffle([0, 1, 2, 3, 4, 5]).forEach((n, i) => {
+      const shots = shuffle([0, 1, 2, 3, 4, 5]).map((n, i) => {
         if (i) when += gaps[i - 1] * vary(0.15);
         const shot = ctx.createBufferSource();
         const level = ctx.createGain();
@@ -360,17 +360,19 @@
         level.gain.value = 0.9 * vary(0.1);
         shot.connect(level).connect(gunOut);
         playEffect(shot, when, n * SHOT_LENGTH, SHOT_LENGTH);
+        return shot;
       });
+      return shots[0];
     }
 
     // GUN: a record scratch cuts the music, then a short silence, then the volley.
-    const GUN_DELAY = 1.1; // seconds from the press to the first shot; the scratch itself lasts about 0.7
-    let scratch = null;
+    const GUN_DELAY = 1.3; // seconds from the press to the first shot; the scratch itself lasts about 0.7
+    let firstShot = null;
     function scratchThenGun(scratchSound, gunshots) {
-      if (effects.has(scratch)) return; // a double tap
+      if (effects.has(firstShot)) return; // a double tap
       tracks.forEach(stopTrack);
-      scratch = playBuffer(scratchSound);
-      fireVolley(gunshots, ctx.currentTime + GUN_DELAY);
+      playBuffer(scratchSound);
+      firstShot = fireVolley(gunshots, ctx.currentTime + GUN_DELAY);
     }
 
     function soundButton(id, files, fire) {
