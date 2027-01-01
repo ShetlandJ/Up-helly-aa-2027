@@ -16,7 +16,9 @@
     }
     .list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
     .list-inner { max-width: 800px; margin: 0 auto; padding: 20px 15px 0; }
-    h1 { margin: 0 0 20px; }
+    .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    h1 { margin: 0; font-size: 1.5rem; }
+    #reset-all { background: #2471a3; flex: none; }
     button {
       padding: 12px 16px;
       cursor: pointer;
@@ -51,9 +53,11 @@
     .reset-btn { background: #2471a3; }
     .error { color: #a93226; margin: 10px 0 0; }
     .banner {
-      padding: 12px 16px;
-      border-radius: 8px;
-      margin-bottom: 20px;
+      min-height: 36px;
+      padding: 4px 4px 4px 10px;
+      border-radius: 6px;
+      margin-bottom: 12px;
+      font-size: 0.85rem;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -63,7 +67,7 @@
     }
     .banner.ready { background: #d4edda; color: #155724; }
     .banner[hidden] { display: none; }
-    .banner button { background: #555; }
+    .banner button { background: #555; padding: 6px 10px; font-size: 0.85rem; flex: none; }
     .panic-bar {
       flex: none;
       padding: 12px 15px calc(12px + env(safe-area-inset-bottom));
@@ -88,11 +92,14 @@
 </head>
 <body>
   <div class="list"><div class="list-inner">
-  <h1>Up Helly Aa 2027</h1>
+  <div class="top">
+    <h1>Up Helly Aa 2027</h1>
+    <button id="reset-all">Reset all</button>
+  </div>
 
   <div id="banner" class="banner" hidden>
     <span id="banner-text"></span>
-    <button id="download">Download for offline</button>
+    <button id="download">Download</button>
   </div>
 
   <main id="tracks"></main>
@@ -279,6 +286,13 @@
       play(next);
     });
 
+    // Everything back to the start, with PLAY NEXT on the first song again.
+    document.getElementById('reset-all').addEventListener('click', () => {
+      tracks.forEach(stopTrack);
+      current = -1;
+      showNext();
+    });
+
     const gunshotBtn = document.getElementById('gunshot');
     let gunshot = null;
     async function loadGunshot() {
@@ -326,9 +340,9 @@
       const registration = await navigator.serviceWorker.getRegistration();
       const appReady = app.every(Boolean) && registration && registration.active;
       if (count === tracks.length && appReady) {
-        showBanner('Songs and gunshot saved. Works offline.', true, navigator.onLine && 'Download again');
+        showBanner('Saved. Works offline.', true, navigator.onLine && 'Download again');
       } else {
-        showBanner(`${count} of ${tracks.length} songs saved for offline`, false, navigator.onLine && 'Download for offline');
+        showBanner(`${count} of ${tracks.length} songs saved for offline`, false, navigator.onLine && 'Download');
       }
     }
 
@@ -344,7 +358,7 @@
         }
         await checkOffline();
       } catch {
-        showBanner('Download failed. Check your connection and try again.', false, 'Try again');
+        showBanner('Download failed. Check connection.', false, 'Try again');
       }
     });
 
