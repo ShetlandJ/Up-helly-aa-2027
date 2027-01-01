@@ -9,6 +9,6 @@ const SONGS = [
   { title: 'JARL', file: '6 - jarl.mp3' },
   // Three options for the same slot, until the gang picks one.
   { title: 'OPTION A: N64 BOND THEME', file: '7a - n64 bond theme.mp3' },
-  { title: 'OPTION B: GOLDFINGER THEME', file: '7b - goldfinger theme.mp3' },
+  { title: 'OPTION B: GOLDFINGER THEME', file: '7b - goldfinger theme (louder).mp3' },
   { title: 'OPTION C: BOND ALT', file: '7c - bond alt.mp3' },
 ];
