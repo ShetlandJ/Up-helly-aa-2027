@@ -110,7 +110,6 @@
   <script>
     const CACHE_NAME = 'uha-2027-v1'; // keep in step with sw.js
     const FADE_OUT = 2;        // seconds
-    const NEXT_STARTS_AT = 1.6; // seconds into the fade out
     const FADE_IN = 1;         // seconds
 
     // On iPhones, play even when the ring/silent switch is on silent.
@@ -210,7 +209,9 @@
       gain.gain.setValueAtTime(volume, ctx.currentTime);
     }
 
+    // Only one song at a time: starting one stops any other, including one that is fading out.
     function play(track) {
+      tracks.forEach((t) => { if (t !== track) stopTrack(t); });
       track.audio.play().catch(() => {}); // stopping before it starts rejects; real failures fire 'error'
     }
 
@@ -233,22 +234,22 @@
       const next = tracks[i + 1];
       if (track.audio.paused || track.timers.length) return;
 
-      if (next && next.audio.paused) {
+      if (next) {
         // iPhones only allow playback started by a tap, so unlock the next song during this one.
-        play(next);
+        next.audio.play().catch(() => {});
         next.audio.pause();
-        track.timers.push(setTimeout(() => {
-          if (!next.audio.paused) return;
-          setVolume(next, 0);
-          next.gain.gain.linearRampToValueAtTime(1, ctx.currentTime + FADE_IN);
-          play(next);
-        }, NEXT_STARTS_AT * 1000));
       }
 
       track.fadeBtn.textContent = 'Fading...';
       setVolume(track, 1);
       track.gain.gain.linearRampToValueAtTime(0, ctx.currentTime + FADE_OUT);
-      track.timers.push(setTimeout(() => stopTrack(track), FADE_OUT * 1000));
+      track.timers.push(setTimeout(() => {
+        stopTrack(track);
+        if (!next) return;
+        setVolume(next, 0);
+        next.gain.gain.linearRampToValueAtTime(1, ctx.currentTime + FADE_IN);
+        play(next);
+      }, FADE_OUT * 1000));
     }
 
     // ---- Stop and gunshot ----
